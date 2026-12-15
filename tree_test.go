@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/x/ansi"
 )
 
 func TestTreeNavigation(t *testing.T) {
@@ -21,6 +22,9 @@ func TestTreeNavigation(t *testing.T) {
 		}
 	}
 	view := m.View()
+	if !strings.Contains(view, "  ├╴▾ Window 1") || !strings.Contains(view, "▌ │ ├╴1 codex") || !strings.Contains(view, "  │ └╴2 claude") {
+		t.Fatal(view)
+	}
 	if strings.Count(view, "▾ dev") != 1 || strings.Count(view, "Window 1") != 2 || strings.Contains(view, "dev:1.2") {
 		t.Fatal(view)
 	}
@@ -101,5 +105,24 @@ func TestAgentTitleWithoutPreview(t *testing.T) {
 	p.title = "codex"
 	if strings.Contains(m.paneLine(p, "", 80, false), "󰍡") {
 		t.Fatal("duplicate command")
+	}
+}
+
+func TestTreeHighlight(t *testing.T) {
+	m := model{color: true, rows: []pane{{id: "%1", location: "dev:1.1", command: "codex", project: "实验"}}, statuses: statusResult{"%1": waiting}}
+	for i, group := range []string{"dev", "dev:1", ""} {
+		m.group = group
+		for _, width := range []int{4, 20, 40, 80} {
+			lines := m.listLines(m.rows, width, 6)
+			for j, line := range lines {
+				selected := j == i+1
+				if strings.Contains(line, "48;2;73;77;100") != selected || strings.HasPrefix(ansi.Strip(line), "▌ ") != selected || selected && ansi.StringWidth(line) != width {
+					t.Fatalf("group=%q width=%d line=%q", group, width, line)
+				}
+				if selected && group == "" && width >= 40 && !strings.Contains(line, badges[waiting].color+"m◉ Waiting") {
+					t.Fatal(line)
+				}
+			}
+		}
 	}
 }

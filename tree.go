@@ -109,6 +109,16 @@ func (m model) selectedGroup(p pane) string {
 const blue = "1;38;2;138;173;244"
 const green = "1;38;2;166;218;149"
 
+func (m model) treeLine(text, style string, width int, selected bool) string {
+	text = ansi.Truncate(text, width-2, "…")
+	if !selected {
+		return m.style("  "+text, style)
+	}
+	const background = "48;2;73;77;100"
+	marker := m.style("▌", background+";38;2;245;169;127")
+	return marker + m.style(" "+fit(text, width-2), background+";"+blue)
+}
+
 func (m model) listLines(rows []pane, width, height int) []string {
 	lines := make([]string, height)
 	heading := "Agents"
@@ -131,13 +141,10 @@ func (m model) listLines(rows []pane, width, height int) []string {
 	var body []string
 	active := 0
 	add := func(text, style string, selected bool) {
-		marker := "  "
 		if selected {
-			marker = "› "
 			active = len(body)
-			style = green
 		}
-		body = append(body, m.style(ansi.Truncate(marker+text, width, "…"), style))
+		body = append(body, m.treeLine(text, style, width, selected))
 	}
 	lastWindow := map[string]string{}
 	for _, p := range rows {
@@ -156,9 +163,9 @@ func (m model) listLines(rows []pane, width, height int) []string {
 			}
 			add("▾ "+b.session, blue, selected && m.group == b.session)
 		}
-		connector, indent := "  └─", "     "
+		connector, indent := "└╴", "  "
 		if lastWindow[b.session] != b.window {
-			connector, indent = "  ├─", "  │  "
+			connector, indent = "├╴", "│ "
 		}
 		if i == 0 || prev.windowKey() != b.windowKey() {
 			if key != "" {
@@ -169,9 +176,9 @@ func (m model) listLines(rows []pane, width, height int) []string {
 			add(connector+"▾ Window "+b.window, "", selected && m.group == b.windowKey())
 		}
 		prev = b
-		prefix := indent + "└─ "
+		prefix := indent + "└╴"
 		if i+1 < len(rows) && rows[i+1].branch().windowKey() == b.windowKey() {
-			prefix = indent + "├─ "
+			prefix = indent + "├╴"
 		}
 		selected = selected && m.group == ""
 		if selected {
@@ -185,32 +192,30 @@ func (m model) listLines(rows []pane, width, height int) []string {
 }
 
 func (m model) paneLine(p pane, prefix string, width int, selected bool) string {
-	marker, style := "  ", ""
-	if selected {
-		marker, style = "› ", green
-	}
-	name := marker + prefix + p.branch().index + " " + p.command
+	name := prefix + p.branch().index + " " + p.command
 	badge := ""
 	if isAgent(p.command) {
 		s := badges[m.statuses[p.id]]
 		text := s.icon + " " + s.label
-		if ansi.StringWidth(name+" "+text) > width {
+		if ansi.StringWidth(name+" "+text) > width-2 {
 			text = s.icon
 		}
 		badge = m.style(text, s.color)
 	}
-	space := width - ansi.StringWidth(badge) - 1
-	if space < 4 {
-		return m.style(ansi.Truncate(name, width, "…"), style)
+	space := width - ansi.StringWidth(badge) - 3
+	if space < 2 {
+		return m.treeLine(name, "", width, selected)
 	}
-	name += "  " + p.project
-	if !m.preview && badge != "" {
-		title := strings.TrimSuffix(p.title, " | "+p.project)
-		if title != "" && title != p.project && !strings.EqualFold(title, p.command) {
-			name += "  󰍡  " + title
+	if ansi.StringWidth(name) < space {
+		name += "  " + p.project
+		if !m.preview && badge != "" {
+			title := strings.TrimSuffix(p.title, " | "+p.project)
+			if title != "" && title != p.project && !strings.EqualFold(title, p.command) {
+				name += "  󰍡  " + title
+			}
 		}
 	}
 	name = ansi.Truncate(name, space, "…")
-	gap := strings.Repeat(" ", max(0, width-ansi.StringWidth(name)-ansi.StringWidth(badge)))
-	return m.style(name, style) + gap + badge
+	gap := strings.Repeat(" ", max(0, width-2-ansi.StringWidth(name)-ansi.StringWidth(badge)))
+	return m.treeLine(name+gap+badge, "", width, selected)
 }

@@ -59,7 +59,7 @@ func (m model) groupPreview(p pane, group string) []string {
 	if group != p.branch().session {
 		target += window
 	}
-	width, height := m.width-m.listWidth()-4, m.height-4
+	width, height := m.width-m.listWidth()-4, m.height-3
 	tiles := layout(target, width, height)
 	if len(tiles) == 0 {
 		return []string{"Preview unavailable"}

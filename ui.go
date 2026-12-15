@@ -10,6 +10,8 @@ import (
 type model struct {
 	folds                          map[string]bool
 	group                          string
+	help                           bool
+	helpOffset                     int
 	rows                           []pane
 	cursor, width, height          int
 	all, searching, preview, color bool
@@ -50,8 +52,23 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, scheduleStatus()
 	case tea.WindowSizeMsg:
 		m.width, m.height = key.Width, key.Height
+		m.helpOffset = 0
 	case tea.KeyMsg:
 		k := key.String()
+		if m.help {
+			switch k {
+			case "?", "esc":
+				m.help = false
+				m.helpOffset = 0
+			case "q", "ctrl+c":
+				return m, tea.Quit
+			case "j", "down":
+				m.helpOffset = min(m.helpOffset+1, max(0, len(shortcuts)-m.height+2))
+			case "k", "up":
+				m.helpOffset = max(0, m.helpOffset-1)
+			}
+			return m, nil
+		}
 		if !m.searching && key.Type == tea.KeyRunes && strings.HasPrefix(k, "/") {
 			m.group = ""
 			m.searching = true
@@ -82,6 +99,9 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		} else {
 			rows := m.filtered()
 			switch k {
+			case "?":
+				m.help = true
+				return m, nil
 			case "q", "esc":
 				return m, tea.Quit
 			case "z", "Z":
@@ -146,24 +166,57 @@ func (m model) style(s, code string) string {
 	return "\033[" + code + "m" + s + "\033[0m"
 }
 
+var shortcuts = [][2]string{
+	{"j/k  ↓/↑", "Move selection"},
+	{"h/l  ←/→", "Collapse / expand"},
+	{"Z/z", "Collapse / expand all"},
+	{"Enter", "Jump or expand group"},
+	{"/", "Search"},
+	{"Esc", "Cancel search or close"},
+	{"p", "Toggle preview"},
+	{"a", "All panes / agents only"},
+	{"r", "Reload list"},
+	{"q", "Close popup"},
+}
+
+func (m model) helpView() string {
+	lines := make([]string, m.height)
+	count := min(len(shortcuts), m.height-2)
+	top := (m.height - count - 2) / 2
+	indent := strings.Repeat(" ", max(0, (m.width-34)/2))
+	lines[top] = indent + m.style("Keyboard shortcuts", blue)
+	for i, entry := range shortcuts[m.helpOffset : m.helpOffset+count] {
+		key := entry[0]
+		lines[top+1+i] = indent + m.style(key, green) + strings.Repeat(" ", 11-ansi.StringWidth(key)) + entry[1]
+	}
+	back := "? / Esc  Back"
+	if count < len(shortcuts) {
+		back += "    j/k  Scroll"
+	}
+	lines[top+count+1] = indent + m.style(back, blue)
+	for i, line := range lines {
+		lines[i] = ansi.Truncate(line, m.width, "…")
+	}
+	return strings.Join(lines, "\n")
+}
+
 func (m model) View() string {
 	if m.width < 4 || m.height < 6 {
 		return "…"
 	}
+	if m.help {
+		return m.helpView()
+	}
 	rows := m.filtered()
 	width := m.listWidth()
-	lines := m.listLines(rows, width, m.height-2)
+	lines := m.listLines(rows, width, m.height-1)
 	if width < m.width {
 		m.addPreview(lines, rows, width)
 	}
-	footer := " / find  p preview  a all  r reload"
-	if m.searching {
-		footer = " ↑↓ select  Enter jump  Esc back"
-	}
+	footer := " ? Help / Esc Back"
 	if m.notice != "" {
 		footer = m.notice
 	}
-	lines = append(lines, ansi.Truncate(footer, m.width, "…"),
-		ansi.Truncate(" j/k move  h/l fold  Z/z all  Enter jump  Esc close", m.width, "…"))
+	lines = append(lines, ansi.Truncate(footer, m.width, "…"))
 	return strings.Join(lines, "\n")
 }

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-set -eu
+set -euo pipefail
 
 root=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)
 if [[ ! -x "$root/bin/tmux-agents" ]]; then
@@ -39,6 +39,39 @@ for entry in 'prev [' 'next ]'; do
   action=${entry% *}
   key=$(option "$action-key" "${entry#* }")
   if [[ $key != off ]]; then
-    tmux bind-key -r "$key" run-shell "$command $action"
+    tmux bind-key "$key" run-shell "$command $action"
   fi
 done
+
+# Keep the existing scroll action and sample only the pane receiving the event.
+# Limit long wheel bursts to one background check per pane per second.
+agent='#{m/r:^(codex|claude)$,#{pane_current_command}}'
+ready='#{!=:#{@tmux-agents-scroll},#{T:#{l:%s}}}'
+scroll_check="if-shell -F '#{&&:$agent,$ready}'"
+scroll_check+=' { set-option -pF @tmux-agents-scroll "#{T:#{l:%s}}" ;'
+scroll_check+=" run-shell -b '$command scroll #{q:pane_current_command}' }"
+
+scroll_bindings() {
+  local line table key action down=false
+  while IFS= read -r line; do
+    read -r table key action <<< "${line#*-T }"
+    case "$table:$key" in
+      root:WheelDownPane) down=true ;;
+      root:WheelUpPane|copy-mode*:WheelUpPane|copy-mode*:WheelDownPane) ;;
+      copy-mode:*|copy-mode-vi:*)
+        case "$action" in
+          'send-keys -X history-top'|'send-keys -X history-bottom') ;;
+          'send-keys -X '*page-up|'send-keys -X '*page-down|'send-keys -X scroll-up'|'send-keys -X scroll-down') ;;
+          *) continue ;;
+        esac ;;
+      *) continue ;;
+    esac
+    [[ $line == *'@tmux-agents-scroll'* ]] && continue
+    printf '%s \\; %s\n' "$line" "$scroll_check"
+  done
+  # An unbound wheel-down event normally goes straight to the application.
+  if [[ $down == false ]]; then
+    printf 'bind-key -T root WheelDownPane send-keys -M \\; %s\n' "$scroll_check"
+  fi
+}
+tmux list-keys | scroll_bindings | tmux source-file -

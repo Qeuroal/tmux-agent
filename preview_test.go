@@ -17,7 +17,7 @@ func TestPreviewSGR(t *testing.T) {
 
 func TestPreviewFrame(t *testing.T) {
 	m := model{rows: []pane{{command: "codex", location: "dev:2.1"}}, height: 16, preview: true,
-		color: true, previewTitle: "测试", lines: previewLines(strings.Repeat("\033[31m"+strings.Repeat("图", 65)+"\033[0m\n", 12))}
+		color: true, previewTitle: "测试", lines: previewLines(strings.Repeat("\033[31m"+strings.Repeat("图", 65)+"\033[0m\n", 13))}
 	for w := 48; w <= 162; w++ {
 		m.width = w
 		view := m.View()
@@ -28,12 +28,12 @@ func TestPreviewFrame(t *testing.T) {
 		if strings.Contains(body, "测试") || !strings.Contains(header, "╭─") || !strings.Contains(body, "╯") {
 			t.Fatal(view)
 		}
-		for _, line := range strings.Split(ansi.Strip(body), "\n")[:m.height-4] {
+		for _, line := range strings.Split(ansi.Strip(body), "\n")[:m.height-3] {
 			if !strings.Contains(line, "│ 图") || !strings.HasSuffix(line, " │") {
 				t.Fatal(line)
 			}
 		}
-		for _, line := range strings.Split(view, "\n")[:m.height-2] {
+		for _, line := range strings.Split(view, "\n")[:m.height-1] {
 			if ansi.StringWidth(line) != w {
 				t.Fatal(w, line)
 			}

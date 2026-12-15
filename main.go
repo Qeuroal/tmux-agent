@@ -69,6 +69,10 @@ func cycle(rows []pane, current string, delta int) string {
 }
 
 func run(client, current string, args []string) error {
+	if args[0] == "scroll" && len(args) == 2 {
+		markViewed(pane{id: current, command: args[1]})
+		return nil
+	}
 	rows, err := list(false)
 	if err != nil {
 		return err
@@ -85,6 +89,7 @@ func run(client, current string, args []string) error {
 			return err
 		}
 		target = final.(model).target
+		rows = final.(model).rows
 		if target == "" {
 			return nil
 		}
@@ -102,6 +107,14 @@ func run(client, current string, args []string) error {
 	}
 	if out, err := exec.Command("tmux", "switch-client", "-c", client, "-t", target).CombinedOutput(); err != nil {
 		return fmt.Errorf("cannot switch to %s: %s", target, strings.TrimSpace(string(out)))
+	}
+	if args[0] == "open" {
+		for _, p := range rows {
+			if p.target == target {
+				markViewed(p)
+				break
+			}
+		}
 	}
 	return nil
 }
