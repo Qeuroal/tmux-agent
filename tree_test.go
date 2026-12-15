@@ -80,3 +80,26 @@ func TestFoldAll(t *testing.T) {
 		t.Fatal(m)
 	}
 }
+
+func TestAgentTitleWithoutPreview(t *testing.T) {
+	p := pane{id: "%1", command: "codex", location: "dev:1.2", project: "pithyvimart", title: "整理快捷键 | pithyvimart"}
+	m := model{statuses: statusResult{"%1": waiting}}
+	line := m.paneLine(p, "", 80, false)
+	if !strings.Contains(line, "pithyvimart  󰍡  整理快捷键") || strings.Count(line, p.project) != 1 || !strings.HasSuffix(line, "◉ Waiting") {
+		t.Fatal(line)
+	}
+	m.preview = true
+	if strings.Contains(m.paneLine(p, "", 80, false), "整理") {
+		t.Fatal("duplicate preview title")
+	}
+	m.preview = false
+	p.title = strings.Repeat("测试", 90)
+	line = m.paneLine(p, "", 60, false)
+	if !strings.Contains(line, "…") || !strings.HasSuffix(line, "◉ Waiting") {
+		t.Fatal(line)
+	}
+	p.title = "codex"
+	if strings.Contains(m.paneLine(p, "", 80, false), "󰍡") {
+		t.Fatal("duplicate command")
+	}
+}

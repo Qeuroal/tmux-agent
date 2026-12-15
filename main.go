@@ -10,7 +10,7 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 )
 
-type pane struct{ id, target, command, location, project string }
+type pane struct{ id, target, command, location, project, title string }
 
 const commands = "agy aider amp claude cline codex copilot crush cursor-agent droid gemini goose grok " +
 	"kilo kilocode kimi kimi-code kiro-cli kiro-cli-chat llm ollama opencode openhands pi qwen vibe"
@@ -31,21 +31,21 @@ func clean(s string) string {
 func parsePanes(data string, all bool) []pane {
 	var result []pane
 	for _, line := range strings.Split(data, "\n") {
-		f := strings.SplitN(line, "\t", 5)
-		if len(f) != 5 || f[2] == "" {
+		f := strings.SplitN(line, "\t", 6)
+		if len(f) != 6 || f[2] == "" {
 			continue
 		}
 		if !all && !isAgent(f[2]) {
 			continue
 		}
-		result = append(result, pane{f[0], f[1], clean(f[2]), clean(f[3]), clean(f[4])})
+		result = append(result, pane{f[0], f[1], clean(f[2]), clean(f[3]), clean(f[4]), strings.TrimSpace(clean(f[5]))})
 	}
 	return result
 }
 
 func list(all bool) ([]pane, error) {
 	format := "#{pane_id}\t#{session_id}:#{window_id}.#{pane_id}\t#{pane_current_command}\t" +
-		"#{session_name}:#{window_index}.#{pane_index}\t#{b:pane_current_path}"
+		"#{session_name}:#{window_index}.#{pane_index}\t#{b:pane_current_path}\t#{pane_title}"
 	out, err := exec.Command("tmux", "list-panes", "-a", "-f", "#{==:#{pane_dead},0}", "-F", format).Output()
 	if err != nil {
 		return nil, fmt.Errorf("list-panes: %w", err)

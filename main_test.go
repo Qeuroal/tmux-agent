@@ -9,11 +9,12 @@ import (
 )
 
 func TestListAndCycle(t *testing.T) {
-	raw := "%1\t$0:@1.%1\tzsh\tdev:1.0\twork\n" +
-		"%2\t$1:@2.%2\tcodex\tmy project:2.1\ttwo words\n" +
-		"%3\t$2:@4.%3\tclaude\tother:1.0\twork\n"
+	raw := "%1\t$0:@1.%1\tzsh\tdev:1.0\twork\t\n" +
+		"%2\t$1:@2.%2\tcodex\tmy project:2.1\ttwo words\tReview UI\n" +
+		"%3\t$2:@4.%3\tclaude\tother:1.0\twork\t\n"
 	rows := parsePanes(raw, false)
-	if len(rows) != 2 || rows[0].project != "two words" || len(parsePanes(raw, true)) != 3 {
+	if len(rows) != 2 || rows[0].project != "two words" || rows[0].title != "Review UI" ||
+		len(parsePanes(raw, true)) != 3 {
 		t.Fatal(rows)
 	}
 	if cycle(rows, "%3", 1) != rows[0].target || cycle(rows, "%2", -1) != rows[1].target {

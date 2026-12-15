@@ -203,7 +203,14 @@ func (m model) paneLine(p pane, prefix string, width int, selected bool) string 
 	if space < 4 {
 		return m.style(ansi.Truncate(name, width, "…"), style)
 	}
-	name = ansi.Truncate(name+"  "+p.project, space, "…")
+	name += "  " + p.project
+	if !m.preview && badge != "" {
+		title := strings.TrimSuffix(p.title, " | "+p.project)
+		if title != "" && title != p.project && !strings.EqualFold(title, p.command) {
+			name += "  󰍡  " + title
+		}
+	}
+	name = ansi.Truncate(name, space, "…")
 	gap := strings.Repeat(" ", max(0, width-ansi.StringWidth(name)-ansi.StringWidth(badge)))
 	return m.style(name, style) + gap + badge
 }

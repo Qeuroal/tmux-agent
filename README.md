@@ -32,7 +32,7 @@ run-shell '~/projects/tmux_agents/agents.tmux'
 | Enter | 跳转到选中的 pane 或展开分组 |
 | Esc | 退出搜索, 再按关闭浮窗 |
 | q | 关闭浮窗 |
-| p | 开关右侧文本预览 |
+| p | 开关右侧文本预览, 关闭时在项目名和状态之间显示 Agent 的窗格标题 |
 | a | 在 Agent 和全部活动 pane 间切换 |
 | r | 重新读取列表 |
 
