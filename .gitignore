@@ -1,0 +1,12 @@
+*.log
+foo.*
+tmp*
+.DS_Store
+.aider*
+WARNING_BIB_discarded_entries.md
+WARNING_BIB_arxiv_list.md
+__pycache__
+output
+dlp_output
+SG_*
+test-prompts.json
