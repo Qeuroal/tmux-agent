@@ -2,9 +2,27 @@
 set -euo pipefail
 
 root=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)
-if [[ ! -x "$root/bin/tmux-agents" ]]; then
-  tmux display-message 'tmux_agents: missing bin/tmux-agents. Install a release or run make.'
-  exit 1
+bin="$root/bin/tmux-agents"
+
+need_build=0
+if [[ ! -x "$bin" ]]; then
+  need_build=1
+elif [[ -n "$(find "$root" -maxdepth 1 \
+  \( -name '*.go' -o -name 'go.mod' -o -name 'go.sum' -o -name 'Makefile' \) \
+  -newer "$bin" -print 2>/dev/null | head -n 1)" ]]; then
+  need_build=1
+fi
+
+if (( need_build )); then
+  if command -v go >/dev/null 2>&1 && command -v make >/dev/null 2>&1; then
+    if ! make -C "$root" >/dev/null 2>&1; then
+      tmux display-message 'tmux_agents: build failed; run make manually.'
+      [[ -x "$bin" ]] || exit 1
+    fi
+  else
+    tmux display-message 'tmux_agents: missing bin/tmux-agents and Go; install Go or build manually.'
+    [[ -x "$bin" ]] || exit 1
+  fi
 fi
 
 option() {

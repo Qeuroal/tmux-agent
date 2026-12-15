@@ -1,6 +1,7 @@
 .PHONY: build test package
 
 build:
+	mkdir -p bin
 	CGO_ENABLED=0 go build -buildvcs=false -trimpath -ldflags="-s -w" -o bin/tmux-agents .
 
 test:

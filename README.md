@@ -6,17 +6,30 @@
 ## 安装
 
 需要 Bash 和支持 display-popup 的 tmux. 已在 Linux x86_64 的 tmux 3.8a 上测试.
-从源码构建需要 Go 1.24+ 和 make. 在仓库根目录运行 `make`.
+从源码构建需要 Go 1.24+ 和 make.
 
-在 tmux 配置中加入一行, 将路径换成实际插件目录.
+### TPM
+
+```tmux
+set -g @plugin 'Qeuroal/tmux-agent'
+```
+
+按 `Prefix + I` 安装. 首次加载时如果 `bin/tmux-agents` 不存在或源码比它新,
+`agents.tmux` 会自动运行 `make`; 这需要 Go 和 make. 自动构建失败时, 在插件目录手动运行:
+
+```bash
+make -C ~/.tmux/plugins/tmux-agent
+```
+
+### 手动
+
+在 tmux 配置中加入一行, 将路径换成实际插件目录. `agents.tmux` 同样会在需要时自动构建.
 
 ```tmux
 run-shell '~/projects/tmux_agents/agents.tmux'
 ```
 
-使用 TPM 时, 在已经构建好的仓库根目录运行 `agents.tmux` 即可注册按键.
-仅克隆源码不会生成可执行文件. 启用前请移除其他插件对相同按键的绑定,
-或在加载前覆盖下表中的选项. OpenSessions 也可能使用 Prefix e.
+启用前请移除其他插件对相同按键的绑定, 或在加载前覆盖下表中的选项. OpenSessions 也可能使用 Prefix e.
 
 ## 操作
 
