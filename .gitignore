@@ -10,3 +10,6 @@ output
 dlp_output
 SG_*
 test-prompts.json
+
+/bin/
+/dist/

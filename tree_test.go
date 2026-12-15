@@ -1,0 +1,82 @@
+package main
+
+import (
+	"strings"
+	"testing"
+
+	tea "github.com/charmbracelet/bubbletea"
+)
+
+func TestTreeNavigation(t *testing.T) {
+	m := model{width: 45, height: 15, rows: []pane{
+		{command: "codex", location: "dev:1.1"},
+		{command: "claude", location: "dev:1.2", target: "$1:@1.%2"},
+		{command: "codex", location: "dev:2.1"},
+		{command: "claude", location: "paper:1.1"},
+	}}
+	press := func(key tea.KeyMsg) { next, _ := m.Update(key); m = next.(model) }
+	typeKeys := func(keys string) {
+		for _, r := range keys {
+			press(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{r}})
+		}
+	}
+	view := m.View()
+	if strings.Count(view, "▾ dev") != 1 || strings.Count(view, "Window 1") != 2 || strings.Contains(view, "dev:1.2") {
+		t.Fatal(view)
+	}
+	typeKeys("jh")
+	if len(m.filtered()) != 3 || m.cursor != 0 || !strings.Contains(m.View(), "▸ Window 1") {
+		t.Fatal(m.View())
+	}
+	typeKeys("h")
+	if len(m.filtered()) != 2 || !strings.Contains(m.View(), "▸ dev") {
+		t.Fatal(m.View())
+	}
+	typeKeys("/claude")
+	if len(m.filtered()) != 2 || m.filtered()[0].location != "dev:1.2" {
+		t.Fatal(m.View())
+	}
+	press(tea.KeyMsg{Type: tea.KeyEsc})
+	if !strings.Contains(m.View(), "▸ dev") {
+		t.Fatal(m.View())
+	}
+	press(tea.KeyMsg{Type: tea.KeyEnter})
+	if m.target != "" || len(m.filtered()) != 3 {
+		t.Fatal(m.View())
+	}
+	typeKeys("lj")
+	press(tea.KeyMsg{Type: tea.KeyEnter})
+	if m.target != "$1:@1.%2" {
+		t.Fatal(m.View())
+	}
+}
+
+func TestFoldAll(t *testing.T) {
+	m := model{rows: []pane{{location: "a:1.1"}, {location: "a:1.2"}, {location: "b:2.1"}}, cursor: 2}
+	press := func(r rune) {
+		next, _ := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{r}})
+		m = next.(model)
+	}
+	press('Z')
+	if len(m.filtered()) != 2 || m.cursor != 1 {
+		t.Fatal(m)
+	}
+	press('l')
+	if m.group != "b" || !m.folds["b:2"] {
+		t.Fatal(m)
+	}
+	press('l')
+	if m.group != "b:2" || m.folds["b:2"] {
+		t.Fatal(m)
+	}
+	press('z')
+	if len(m.filtered()) != 3 || m.cursor != 2 || m.group != "b" {
+		t.Fatal(m)
+	}
+	for _, r := range "/zZlh" {
+		press(r)
+	}
+	if m.query != "zZlh" {
+		t.Fatal(m)
+	}
+}
