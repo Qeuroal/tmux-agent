@@ -16,7 +16,7 @@
 set -g @plugin 'Qeuroal/tmux-agent'
 ```
 
-重新加载配置，按 Prefix I 安装插件。确认插件目录包含 `Cargo.toml`。首次加载 Rust 版或源码更新后，TPM 调用 `agents.tmux`，由插件在本地执行 `make build`，生成 `bin/tmux-agents`。浮窗、快捷键和任务控制台可以直接使用。
+重新加载配置，按 Prefix I 安装插件。确认插件目录包含 `Cargo.toml`。首次加载 Rust 版或源码更新后，TPM 调用 `agents.tmux`，由插件在本地执行 `make build`，生成 `bin/tmux-agents`。浮窗、快捷键和协作面板可以直接使用。
 
 TPM 显示下载成功后，插件仍需在本机编译。若本机已有最新构建，入口会直接加载，跳过工具链检查。插件不会下载预编译程序或自动安装系统依赖。
 
@@ -68,12 +68,12 @@ Prefix 指当前 tmux 配置的前缀键。先按前缀，松开后再按下一�
 | 按键 | 作用 |
 | --- | --- |
 | Prefix e | 浏览所有会话中的 Agent |
-| Prefix E | 打开当前会话的任务控制台 |
+| Prefix E | 打开当前会话的协作面板 |
 | Prefix [ / ] | 循环跳到上一个或下一个 Agent |
 | j / k 或方向键 | 移动选择 |
 | h / l，Z / z | 折叠或展开当前组、全部组 |
 | / | 按会话、位置、窗格 ID、项目、标题或程序名查找 |
-| b | 对选中的窗格打开任务控制台，输入 `send 检查当前改动` |
+| b | 打开协作面板，预选同一会话中的目标窗格 |
 | Enter | 跳转，或展开选中的组 |
 | p / a / r | 切换预览、显示全部活动窗格、刷新列表 |
 | ? / Esc / q | 查看快捷键、返回、退出。搜索时先按 Esc |
@@ -82,14 +82,16 @@ Prefix 指当前 tmux 配置的前缀键。先按前缀，松开后再按下一�
 
 ### 第一次协作
 
-在同一会话里已有 Claude Code 和 Codex 的情况下，从 Claude 窗格打开 Prefix E，依次输入
+假设同一会话里已有 Claude Code 和 Codex 两个窗格。
 
-```text
-ls
-ask codex 只读检查当前改动，列出可能的回归
-```
+1. 在 Claude 窗格按 Prefix E。用 `↑ ↓` 或 `j k` 选中 Codex，按 `Enter`。
+2. 输入「只读检查当前改动，列出可能的回归」，按 `Enter` 确认。面板会选中刚创建的任务。
+3. 如果状态是「待提交」，按 `q` 退出，切到 Codex 窗格，核对草稿后按回车。如果只想放进收件箱，第一步选好目标后按 `i`。
+4. 在接收窗格按 Prefix E，用 `Tab` 切到「最近任务」，选中任务后按 `Enter` 查看全文。按 `r` 输入回复，回车确认。发起方在任务详情里查看回复。
 
-记下任务 ID，按 `q` 返回。切到 Codex 核对草稿并按回车。若未能识别空输入框，在目标窗格按 Prefix E 运行 `inbox`、`read ID`。接收方可通过自己的 Shell 运行 `tmux-agent reply ID '审查结果'`，也可以在控制台输入 `reply ID 审查结果`。发起方用 `result ID` 取回结果。
+面板每秒刷新列表。宽度不足 66 列时只显示当前列表，按 `Tab` 切换。按 `?` 查看帮助，按 `Esc` 放弃输入或返回。除 Claude Code 和 Codex 外，其他窗格只使用收件箱。
+
+在任一列表按 `:` 进入命令模式，可输入 `send 检查当前改动`、`jobs` 等原有命令。输入 `q` 并回车返回面板。
 
 多阶段流程、并行审查、定时任务、自动提交与恢复见 [BRIDGE.md](BRIDGE.md)。
 
@@ -117,7 +119,7 @@ ask codex 只读检查当前改动，列出可能的回归
 ## 开发与测试
 
 - `make test` 运行启动脚本测试、Rust 单元测试和使用模拟 tmux 的集成测试，不访问个人 tmux 服务。
-- `make live` 在私有套接字上启动独立的 tmux。两个 cat 副本模拟 Claude Code 和 Codex，验证同步输入保护、双向交接、后台自动提交、停止调度和布局保持。需要 UTF-8、PTY 和 Unix 套接字权限，不调用模型。
+- `make live` 在私有套接字上启动独立的 tmux。两个 cat 副本模拟 Claude Code 和 Codex，验证同步输入保护、双向交接、后台自动提交、停止调度和布局保持。测试还会用临时终端验证面板收发、中文输入和命令模式切换。需要 UTF-8、PTY 和 Unix 套接字权限，不调用模型。
 - `cargo fmt --check` 与 `cargo clippy --locked --all-targets -- -D warnings` 检查格式与静态警告。
 
 主程序在 `src/main.rs`，窗格列表和预览在 `src/picker.rs`，状态识别在 `src/status.rs`，插件注册在 `src/plugin.rs`，tmux 操作在 `src/tmux.rs`，调度和持久化在 `src/schedule.rs` 与 `src/store.rs`。

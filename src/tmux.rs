@@ -32,7 +32,7 @@ pub struct Context {
     pub panes: Vec<Pane>,
 }
 
-fn parse(s: &str) -> Option<Pane> {
+pub(crate) fn parse(s: &str) -> Option<Pane> {
     let f: Vec<_> = s.splitn(9, ':').collect();
     if f.len() != 9 {
         return None;

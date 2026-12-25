@@ -1,3 +1,4 @@
+mod bridge;
 mod picker;
 mod plugin;
 mod schedule;
@@ -7,7 +8,7 @@ mod tmux;
 use std::{
     collections::{HashMap, HashSet},
     env,
-    io::{self as stdio, Read, Write},
+    io::{self as stdio, IsTerminal, Read, Write},
     os::unix::process::CommandExt,
     process::Command,
     thread,
@@ -21,7 +22,7 @@ const HELP: &str = "tmux-agent 0.2
   ls | jobs | inbox | outbox         列出窗格、任务、收件箱、发件箱
   ask %2 [--queue|--submit] 正文      默认只填入草稿
   flow [--auto] [--after=秒] [--timeout=秒] [--no-start] 路线 任务 :: 后续指令
-  flow %2,%3>%1 分别审查 :: 综合结论  浮窗可直接输入；Shell 请给路线加单引号
+  flow %2,%3>%1 分别审查 :: 综合结论  面板按 : 后输入，Shell 请给路线加单引号
   read ID | wait ID [秒]              查看任务或等待单步结果
   result ID [秒]                    等待流程并返回最后一阶段的全部回复
   reply ID 正文                       显式回复，推进下一阶段
@@ -31,12 +32,14 @@ const HELP: &str = "tmux-agent 0.2
   recover %旧=%新 ...                 重建后按原角色绑定已有窗格
   save 名称 %窗格 原生会话ID           保存 Claude 或 Codex 书签
   sessions | resume 名称 | forget 名称              列出书签或从当前 Shell 恢复
-  ui [目标]                           浮窗内用 send 正文 发给选中窗格，q 返回
+  ui [目标]                           协作面板，Enter 写任务，Tab 切换，: 命令
 ID 支持唯一的末 4 位或更长后缀。CLI 正文可用 - 从标准输入读取。";
+
+const MAX_BODY: usize = 16384;
 
 fn validate(text: &str) -> Result<()> {
     if text.trim().is_empty()
-        || text.len() > 16384
+        || text.len() > MAX_BODY
         || text
             .chars()
             .any(|c| c.is_control() && !matches!(c, '\r' | '\n' | '\t'))
@@ -48,7 +51,9 @@ fn validate(text: &str) -> Result<()> {
 fn body(words: &[String], interactive: bool) -> Result<String> {
     let mut s = String::new();
     if !interactive && words == ["-"] {
-        io(stdio::stdin().take(16385).read_to_string(&mut s))?;
+        io(stdio::stdin()
+            .take(MAX_BODY as u64 + 1)
+            .read_to_string(&mut s))?;
     } else {
         s = words.join(" ")
     }
@@ -331,6 +336,10 @@ fn wait(s: &Store, c: &Context, key: &str, timeout: u64, entire: bool) -> Result
     }
 }
 fn execute(args: &[String], interactive: bool) -> Result<()> {
+    dispatch(args, interactive, |id| println!("{id}"))
+}
+
+fn dispatch(args: &[String], interactive: bool, created: impl FnOnce(&str)) -> Result<()> {
     let Some((op, tail)) = args.split_first() else {
         println!("{HELP}");
         return Ok(());
@@ -433,7 +442,7 @@ fn execute(args: &[String], interactive: bool) -> Result<()> {
             let (id, hold) = queue(&c, &mut d, args, interactive)?;
             s.save(&d)?;
             drop(lock);
-            println!("{id}");
+            created(&id);
             if !hold {
                 schedule::daemon(&s, "start")?
             }
@@ -477,7 +486,7 @@ fn execute(args: &[String], interactive: bool) -> Result<()> {
                 jobs: vec![job],
             });
             s.save(&d)?;
-            println!("{id}");
+            created(&id);
             if mode != "--queue" {
                 return schedule::send(&s, &mut d, f, 0, auto);
             }
@@ -503,12 +512,7 @@ fn execute(args: &[String], interactive: bool) -> Result<()> {
                     }
                     return Ok(());
                 }
-                ("reply", words)
-                    if target
-                        && ready
-                        && j.pending()
-                        && (j.state != State::Queued || j.next <= now() || j.attempts > 0) =>
-                {
+                ("reply", words) if target && ready && j.can_reply() => {
                     let b = tmux::binding(&c.me)?;
                     if b.pid != j.target.pid || b.cwd != j.target.cwd {
                         return Err("接收窗格已变化，需要 recover".into());
@@ -549,14 +553,21 @@ fn execute(args: &[String], interactive: bool) -> Result<()> {
     s.save(&d)
 }
 
-fn ui(target: Option<&String>) -> Result<()> {
-    println!("tmux-agent   ? 帮助   q 返回");
+fn ui(target: Option<&String>, color: bool) -> Result<()> {
+    if stdio::stdin().is_terminal() && stdio::stdout().is_terminal() {
+        bridge::open(target, color)
+    } else {
+        console(target)
+    }
+}
+
+fn console(target: Option<&String>) -> Result<()> {
+    println!("tmux-agent   命令模式   ? 帮助   q 返回");
     execute(&["ls".into()], true)?;
     execute(&["jobs".into()], true)?;
     if let Some(t) = target {
         println!("选择了 {t}，输入 send 内容 或 flow {t} 任务")
     }
-    println!("flow %2,%3>%1 审查 :: 汇总   ·   read ID   ·   reply ID 内容");
     loop {
         print!("› ");
         io(stdio::stdout().flush())?;
@@ -597,7 +608,7 @@ fn main() {
             plugin::action(client, current, rest)
         }
         [cmd, session, epoch] if cmd == "--worker" => schedule::worker(session, epoch),
-        [cmd, rest @ ..] if cmd == "ui" => ui(rest.first()),
+        [cmd, rest @ ..] if cmd == "ui" => ui(rest.first(), true),
         _ => execute(&args, false),
     };
     if let Err(e) = result {

@@ -389,12 +389,13 @@ fn capture(row: &Row) -> Vec<Tile> {
         })
         .collect()
 }
-struct Restore;
+pub(crate) struct Restore;
 impl Drop for Restore {
     fn drop(&mut self) {
         let _ = terminal::disable_raw_mode();
         let _ = execute!(
             std::io::stdout(),
+            event::DisableBracketedPaste,
             terminal::LeaveAlternateScreen,
             crossterm::cursor::Show
         );
@@ -405,11 +406,15 @@ enum Action {
     Jump(Row),
     Bridge(Row),
 }
-fn browse(m: &mut Model) -> Result<Action> {
+pub(crate) fn screen() -> Result<(Restore, Terminal<CrosstermBackend<std::io::Stdout>>)> {
     io(terminal::enable_raw_mode())?;
-    let _guard = Restore;
+    let guard = Restore;
     io(execute!(std::io::stdout(), terminal::EnterAlternateScreen))?;
-    let mut term = io(Terminal::new(CrosstermBackend::new(std::io::stdout())))?;
+    let term = io(Terminal::new(CrosstermBackend::new(std::io::stdout())))?;
+    Ok((guard, term))
+}
+fn browse(m: &mut Model) -> Result<Action> {
+    let (_guard, mut term) = screen()?;
     let mut last = None;
     let mut tiles = vec![];
     let (tx, rx) = mpsc::channel();
@@ -539,7 +544,7 @@ pub fn select(color: bool, preview: bool) -> Result<Option<Row>> {
         match browse(&mut m)? {
             Action::Exit => return Ok(None),
             Action::Jump(r) => return Ok(Some(r)),
-            Action::Bridge(r) => crate::ui(Some(&r.id))?,
+            Action::Bridge(r) => crate::ui(Some(&r.id), color)?,
         }
     }
 }

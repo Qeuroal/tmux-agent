@@ -181,6 +181,65 @@ fn existing_panes() {
     assert!(cli(origin, &["read", &reverse]).contains("reverse task"));
     cli(origin, &["reply", &reverse, "confirmed"]);
     assert_eq!(cli(&dst, &["result", &reverse, "1"]), "confirmed");
+
+    // A separate PTY stands in for the popup, using the same --tmux entry point.
+    let panel = |from: &str| {
+        s.run(&[
+            "new-window",
+            "-d",
+            "-P",
+            "-F",
+            "#{pane_id}",
+            "-e",
+            &format!("XDG_STATE_HOME={}", s.0.display()),
+            env!("CARGO_BIN_EXE_tmux-agent"),
+            "--tmux",
+            "test",
+            from,
+            "bridge",
+            "catppuccin-macchiato",
+            "on",
+        ])
+    };
+    let screen = |id: &str| s.run(&["capture-pane", "-p", "-t", id]);
+    let sender = panel(origin);
+    until(&|| screen(&sender).contains("目标窗格"));
+    s.run(&["resize-window", "-t", &sender, "-x", "90", "-y", "13"]);
+    until(&|| screen(&sender).contains("最近任务") && screen(&sender).lines().count() == 13);
+    eprintln!("{}", screen(&sender));
+    s.run(&["send-keys", "-t", &sender, "i"]);
+    until(&|| screen(&sender).contains("仅放入收件箱"));
+    s.run(&["send-keys", "-t", &sender, "-l", "检查  界面"]);
+    s.run(&["send-keys", "-t", &sender, "Enter"]);
+    until(&|| screen(&sender).contains("已放入收件箱"));
+    assert!(!screen(&dst).contains("检查"));
+    let receiver = panel(&dst);
+    until(&|| screen(&receiver).contains("检查  界面"));
+    s.run(&["send-keys", "-t", &receiver, "Tab", "Enter", "r"]);
+    until(&|| screen(&receiver).contains("回复任务"));
+    s.run(&["send-keys", "-t", &receiver, "-l", "面板验证完成"]);
+    s.run(&["send-keys", "-t", &receiver, "Enter"]);
+    until(&|| screen(&receiver).contains("发起方可在任务详情中查看"));
+    until(&|| {
+        screen(&sender)
+            .lines()
+            .any(|l| l.contains("检查  界面") && l.contains("已回复"))
+    });
+    s.run(&["send-keys", "-t", &sender, "Enter"]);
+    until(&|| screen(&sender).contains("面板验证完成"));
+    s.run(&["send-keys", "-t", &sender, "q", ":"]);
+    until(&|| screen(&sender).contains("输入 send"));
+    s.run(&["send-keys", "-t", &sender, "q", "Enter"]);
+    until(&|| screen(&sender).contains("协作面板"));
+    for id in [&receiver, &sender] {
+        s.run(&["send-keys", "-t", id, "q"]);
+    }
+    until(&|| {
+        s.run(&["list-windows", "-F", "#{window_id}"])
+            .lines()
+            .count()
+            == 1
+    });
     assert_eq!(before, layout());
     assert_eq!(s.run(&["list-sessions", "-F", "#{session_name}"]), "check");
 }

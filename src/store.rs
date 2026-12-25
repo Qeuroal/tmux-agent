@@ -52,6 +52,9 @@ pub struct Job {
     pub since: u64,
 }
 impl Job {
+    pub fn can_reply(&self) -> bool {
+        self.pending() && (self.state != State::Queued || self.next <= now() || self.attempts > 0)
+    }
     pub fn pending(&self) -> bool {
         !matches!(self.state, State::Done | State::Cancelled)
     }

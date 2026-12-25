@@ -151,7 +151,7 @@ pub fn action(client: &str, current: &str, args: &[String]) -> Result<()> {
             }
             return Ok(());
         }
-        "bridge" => return crate::ui(None),
+        "bridge" => return crate::ui(None, args.get(1).is_none_or(|s| s != "default")),
         "open" => {
             let Some(row) = picker::select(
                 args.get(1).is_none_or(|s| s != "default"),
