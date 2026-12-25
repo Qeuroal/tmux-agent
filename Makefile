@@ -1,12 +1,21 @@
-.PHONY: build test package
+CARGO ?= cargo
+PREFIX ?= $(HOME)/.local
+export CARGO_TARGET_DIR := $(CURDIR)/target
 
+.PHONY: build install test live
 build:
+	$(CARGO) build --release --locked
 	mkdir -p bin
-	CGO_ENABLED=0 go build -buildvcs=false -trimpath -ldflags="-s -w" -o bin/tmux-agents .
+	cp target/release/tmux-agent bin/tmux-agents.tmp && mv bin/tmux-agents.tmp bin/tmux-agents
+
+install: build
+	mkdir -p "$(PREFIX)/bin"
+	install -m 755 bin/tmux-agents "$(PREFIX)/bin/tmux-agent.new"
+	mv "$(PREFIX)/bin/tmux-agent.new" "$(PREFIX)/bin/tmux-agent"
 
 test:
-	go test ./...
+	bash tests/launcher.sh
+	$(CARGO) test --locked
 
-package: build
-	mkdir -p dist
-	tar -czf dist/tmux_agents-$$(go env GOOS)-$$(go env GOARCH).tar.gz agents.tmux bin/tmux-agents README.md
+live:
+	$(CARGO) test --locked --test live -- --ignored --nocapture

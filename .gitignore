@@ -13,3 +13,4 @@ test-prompts.json
 
 /bin/
 /dist/
+/target/
