@@ -102,7 +102,27 @@ fn existing_panes() {
     };
     let layout = || s.run(&["display-message", "-p", "-t", origin, "#{window_layout}"]);
     let before = layout();
+    // A running tmux server keeps Go-era bindings across a TPM update.
+    let legacy = concat!(
+        "bind-key -T root WheelDownPane send-keys -M \\; ",
+        "if-shell -F '#{&&:#{m/r:^(codex|claude)$,#{pane_current_command}},",
+        "#{!=:#{@tmux-agents-scroll},#{T:#{l:%s}}}}' ",
+        r##"{ set-option -pF @tmux-agents-scroll "#{T:#{l:%s}}" ; "##,
+        r##"run-shell -b 'exec "$TMUX_AGENTS_BIN" #{q:client_name} #{pane_id} scroll #{q:pane_current_command}' }"##
+    );
+    let config = s.0.join("legacy.conf");
+    fs::write(&config, legacy).unwrap();
+    s.run(&["source-file", config.to_str().unwrap()]);
     cli(origin, &["plugin"]);
+    let wheel = || s.run(&["list-keys", "-T", "root", "WheelDownPane"]);
+    let migrated = wheel();
+    assert!(migrated.contains("send-keys -M"), "{migrated}");
+    assert!(
+        migrated.contains("--tmux #{q:client_name} #{pane_id} scroll"),
+        "{migrated}"
+    );
+    cli(origin, &["plugin"]);
+    assert_eq!(wheel(), migrated);
     assert!(s
         .run(&["list-keys", "-T", "prefix", "E"])
         .contains("bridge"));
