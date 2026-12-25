@@ -1,76 +1,95 @@
 #!/usr/bin/env bash
-set -eu
-cd -- "$(dirname -- "$0")"
+set -euo pipefail
 
-fail() {
-    local summary="tmux-agent: $1" message
-    message=$(printf '%s\n\n%s\n\n%s' "$summary" "$2" 'Fix the issue and reload tmux.conf to retry.')
-    # TPM discards stderr. Pass the message as data, never as shell code.
-    printf '%s\n' "$message" >&2
-    tmux display-popup -E -w 90% -h 80% -T ' tmux-agent ' -e "TMUX_AGENT_NOTICE=$message" \
-        sh -c 'printf "%s\n\nPress Enter to close.\n" "$TMUX_AGENT_NOTICE"; read -r answer' ||
-        tmux display-message -d 10000 -l "$summary"
-    exit 1
-}
+root=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)
+bin="$root/bin/tmux-agents"
 
-install_hint() {
-    if [[ $(uname -s) == Darwin ]]; then
-        printf '%s\n' 'macOS: xcode-select --install (for make and the linker)' \
-            'brew install rust  # Includes rustc and Cargo'
-    elif command -v pacman >/dev/null; then
-        printf '%s\n' 'Arch / Manjaro: rust provides the cargo target.' \
-            'Cargo: sudo pacman -S --needed cargo' \
-            'All build tools: sudo pacman -S --needed make gcc rust cargo'
-    elif command -v apt >/dev/null; then
-        printf '%s\n' 'Ubuntu / Debian: sudo apt install build-essential rustc cargo'
-    elif command -v dnf >/dev/null; then
-        printf '%s\n' 'Fedora: sudo dnf install make gcc rust cargo'
-    else
-        printf '%s\n' 'Use your system package manager to install make, a C linker, rustc and Cargo.'
-    fi
-}
-
-check_build_tools() {
-    local issues="" version minimum major minor fallback=""
-    minimum=$(awk -F '"' '/^rust-version *=/ {print $2; exit}' Cargo.toml)
-    [[ $minimum =~ ^[0-9]+\.[0-9]+$ ]] || fail 'Invalid rust-version in Cargo.toml' 'Check the plugin source tree.'
-    IFS=. read -r major minor <<< "$minimum"
-    command -v make >/dev/null || issues="make"
-    cargo --version >/dev/null 2>&1 || issues="${issues:+$issues, }cargo"
-    if ! version=$(rustc --version 2>/dev/null) || [[ ! $version =~ ^rustc[[:space:]]([0-9]+)\.([0-9]+)\. ]]; then
-        issues="${issues:+$issues, }rustc"
-    elif (( BASH_REMATCH[1] < major || (BASH_REMATCH[1] == major && BASH_REMATCH[2] < minor) )); then
-        issues="${issues:+$issues, }$version (need >= $minimum)"
-        fallback=$'\nIf the system package is too old, install rustup from https://rustup.rs/'
-        fallback+=$'\nThen run: rustup toolchain install stable --component cargo'
-    fi
-    if [[ -n $issues ]]; then
-        fail "Missing or outdated: $issues" "Required: make, Cargo and Rust >= $minimum.
-
-$(install_hint)$fallback
-
-Verify: rustc --version && cargo --version"
-    fi
-}
-
-[[ -f Cargo.toml ]] || fail 'Missing Cargo.toml' 'Install the complete tmux-agent source tree.'
-if [[ -x bin/tmux-agents ]]; then
-    newer=$(find src Cargo.lock Cargo.toml Makefile -newer bin/tmux-agents -print -quit) ||
-        fail 'Cannot check source files' 'Check the plugin source tree.'
-    if [[ -z $newer ]]; then
-        exec ./bin/tmux-agents plugin
-    fi
+need_build=0
+if [[ ! -x "$bin" ]]; then
+  need_build=1
+elif [[ -n "$(find "$root" -maxdepth 1 \
+  \( -name '*.go' -o -name 'go.mod' -o -name 'go.sum' -o -name 'Makefile' \) \
+  -newer "$bin" -print 2>/dev/null | head -n 1)" ]]; then
+  need_build=1
 fi
 
-build_plugin() {
-    if ! command -v cargo >/dev/null || ! command -v rustc >/dev/null; then
-        export PATH="$PATH:$HOME/.cargo/bin"
+if (( need_build )); then
+  if command -v go >/dev/null 2>&1 && command -v make >/dev/null 2>&1; then
+    if ! make -C "$root" >/dev/null 2>&1; then
+      tmux display-message 'tmux_agents: build failed; run make manually.'
+      [[ -x "$bin" ]] || exit 1
     fi
-    check_build_tools
-    local log="$PWD/target/tmux-agent-build.log"
-    mkdir -p target || fail 'Cannot create build directory' "$PWD/target"
-    make build > "$log" 2>&1 || fail "Build failed. See $log" 'Check the build log and directory permissions.'
+  else
+    tmux display-message 'tmux_agents: missing bin/tmux-agents and Go; install Go or build manually.'
+    [[ -x "$bin" ]] || exit 1
+  fi
+fi
+
+option() {
+  local value
+  value=$(tmux show-options -gqv "@agents-$1")
+  printf '%s' "${value:-$2}"
 }
 
-build_plugin
-exec ./bin/tmux-agents plugin
+width=$(option width 85%)
+position=$(option position center)
+theme=$(option theme catppuccin-macchiato)
+preview=$(option preview on)
+case $position in
+  center) geometry="-h 70%" ;;
+  left) geometry="-x 0 -y 0 -h 100%" ;;
+  right) geometry="-x R -y 0 -h 100%" ;;
+  *) tmux display-message 'Invalid @agents-position (center/left/right)'; exit 1 ;;
+esac
+if ! [[ $width =~ ^[1-9][0-9]*%?$ && $preview =~ ^(on|off)$ && $theme =~ ^(catppuccin-macchiato|default)$ ]]; then
+  tmux display-message 'Invalid tmux_agents width, preview or theme'
+  exit 1
+fi
+
+tmux set-environment -g TMUX_AGENTS_BIN "$root/bin/tmux-agents"
+command='exec "$TMUX_AGENTS_BIN" #{q:client_name} #{pane_id}'
+open=$(option key e)
+if [[ $open != off ]]; then
+  popup="tmux display-popup -c #{q:client_name} -E $geometry -w $width"
+  tmux bind-key "$open" run-shell "$popup '$command open $theme $preview'"
+fi
+for entry in 'prev [' 'next ]'; do
+  action=${entry% *}
+  key=$(option "$action-key" "${entry#* }")
+  if [[ $key != off ]]; then
+    tmux bind-key "$key" run-shell "$command $action"
+  fi
+done
+
+# Keep the existing scroll action and sample only the pane receiving the event.
+# Limit long wheel bursts to one background check per pane per second.
+agent='#{m/r:^(codex|claude)$,#{pane_current_command}}'
+ready='#{!=:#{@tmux-agents-scroll},#{T:#{l:%s}}}'
+scroll_check="if-shell -F '#{&&:$agent,$ready}'"
+scroll_check+=' { set-option -pF @tmux-agents-scroll "#{T:#{l:%s}}" ;'
+scroll_check+=" run-shell -b '$command scroll #{q:pane_current_command}' }"
+
+scroll_bindings() {
+  local line table key action down=false
+  while IFS= read -r line; do
+    read -r table key action <<< "${line#*-T }"
+    case "$table:$key" in
+      root:WheelDownPane) down=true ;;
+      root:WheelUpPane|copy-mode*:WheelUpPane|copy-mode*:WheelDownPane) ;;
+      copy-mode:*|copy-mode-vi:*)
+        case "$action" in
+          'send-keys -X history-top'|'send-keys -X history-bottom') ;;
+          'send-keys -X '*page-up|'send-keys -X '*page-down|'send-keys -X scroll-up'|'send-keys -X scroll-down') ;;
+          *) continue ;;
+        esac ;;
+      *) continue ;;
+    esac
+    [[ $line == *'@tmux-agents-scroll'* ]] && continue
+    printf '%s \\; %s\n' "$line" "$scroll_check"
+  done
+  # An unbound wheel-down event normally goes straight to the application.
+  if [[ $down == false ]]; then
+    printf 'bind-key -T root WheelDownPane send-keys -M \\; %s\n' "$scroll_check"
+  fi
+}
+tmux list-keys | scroll_bindings | tmux source-file -
