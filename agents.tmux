@@ -76,10 +76,11 @@ selected='#{||:#{selection_present},#{&&:#{==:#{mode-keys},vi},#{!=:#{selection_
 copy_pattern='(^|; )(send-keys -R?X copy-(selection|pipe)(-and-cancel|-no-clear)?( "[^"]*"| [^ ;"{}]+)?)( })?$'
 
 view_bindings() {
-  local line table key action copy check down=false
+  local line table key action copy check down=false ctrl_o_bound=false
   while IFS= read -r line; do
     read -r table key action <<< "${line#*-T }"
     case "$table:$key" in
+      root:C-o) ctrl_o_bound=true; continue ;;
       root:WheelDownPane) down=true ;;
       root:WheelUpPane|copy-mode*:WheelUpPane|copy-mode*:WheelDownPane) ;;
       copy-mode:*|copy-mode-vi:*|root:DoubleClick1Pane|root:TripleClick1Pane)
@@ -101,6 +102,11 @@ view_bindings() {
     [[ $line == *'@tmux-agents-scroll'* ]] && continue
     printf '%s \\; %s\n' "$line" "$scroll_check"
   done
+  # Codex copies its reply directly, without entering tmux copy mode.
+  if [[ $ctrl_o_bound == false ]]; then
+    printf "bind-key -T root C-o if-shell -F '%s' { send-keys C-o ; %s } { send-keys C-o }\n" \
+      '#{&&:#{==:#{pane_current_command},codex},#{==:#{pane_in_mode},0}}' "$mark_viewed"
+  fi
   # An unbound wheel-down event normally goes straight to the application.
   if [[ $down == false ]]; then
     printf 'bind-key -T root WheelDownPane send-keys -M \\; %s\n' "$scroll_check"
