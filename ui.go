@@ -10,7 +10,7 @@ import (
 type model struct {
 	folds                          map[string]bool
 	group                          string
-	help                           bool
+	help, jumping                  bool
 	helpOffset                     int
 	rows                           []pane
 	cursor, width, height          int
@@ -69,6 +69,33 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			}
 			return m, nil
 		}
+		if k == "ctrl+c" {
+			return m, tea.Quit
+		}
+		// Bubble Tea may deliver a fast two-key jump in one rune event.
+		if !m.searching && !m.jumping && key.Type == tea.KeyRunes && len(k) <= 2 && strings.HasPrefix(k, "g") {
+			m.jumping = true
+			k = k[1:]
+		}
+		if m.jumping {
+			switch k {
+			case "esc":
+				m.jumping = false
+				return m, nil
+			case "up", "down":
+				// Keep the arrow keys available to scroll through long lists.
+			default:
+				if len(k) == 1 {
+					rows := m.filtered()
+					targets := m.jumpRows(rows)
+					if n := strings.IndexByte(jumpKeys, k[0]); n >= 0 && n < len(targets) {
+						m.target = rows[targets[n]].target
+						return m, tea.Quit
+					}
+				}
+				return m, nil
+			}
+		}
 		if !m.searching && key.Type == tea.KeyRunes && strings.HasPrefix(k, "/") {
 			m.group = ""
 			m.searching = true
@@ -76,9 +103,6 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.cursor = 0
 			m.refreshPreview()
 			return m, nil
-		}
-		if k == "ctrl+c" {
-			return m, tea.Quit
 		}
 		if m.searching && k != "up" && k != "down" && k != "enter" {
 			switch k {
@@ -167,6 +191,7 @@ func (m model) style(s, code string) string {
 }
 
 var shortcuts = [][2]string{
+	{"g + key", "Jump by label"},
 	{"j/k  ↓/↑", "Move selection"},
 	{"h/l  ←/→", "Collapse / expand"},
 	{"Z/z", "Collapse / expand all"},
@@ -213,8 +238,10 @@ func (m model) View() string {
 	if width < m.width {
 		m.addPreview(lines, rows, width)
 	}
-	footer := " ? Help / Esc Back"
-	if m.notice != "" {
+	footer := " g Jump / ? Help / Esc Back"
+	if m.jumping {
+		footer = " 1-9 0 a-z Jump / Esc Cancel"
+	} else if m.notice != "" {
 		footer = m.notice
 	}
 	lines = append(lines, ansi.Truncate(footer, m.width, "…"))

@@ -1,12 +1,85 @@
 package main
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/x/ansi"
 )
+
+func TestJumpLabels(t *testing.T) {
+	const keys = "1234567890abcdefghijklmnopqrstuvwxyz"
+	m := model{width: 52, height: 45, color: true}
+	for i := 1; i <= len(keys)+1; i++ {
+		m.rows = append(m.rows, pane{
+			command: "codex", location: fmt.Sprintf("test:1.%d", i),
+			project: fmt.Sprintf("app-%02d", i), target: fmt.Sprintf("%%%d", i),
+		})
+	}
+	next, cmd := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'g'}})
+	jump := next.(model)
+	if cmd != nil || !jump.jumping || jump.target != "" {
+		t.Fatal("g should only show labels")
+	}
+	view := ansi.Strip(jump.View())
+	for i, key := range keys {
+		label := fmt.Sprintf("[%c] codex  app-%02d", key, i+1)
+		if !strings.Contains(view, label) {
+			t.Fatalf("missing %s in %s", label, view)
+		}
+		next, cmd := jump.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{key}})
+		if cmd == nil || next.(model).target != m.rows[i].target {
+			t.Fatalf("g%c selected %q", key, next.(model).target)
+		}
+	}
+	jump.cursor = len(keys) - 1
+	next, _ = jump.Update(tea.KeyMsg{Type: tea.KeyDown})
+	if !strings.Contains(ansi.Strip(next.View()), "[1] codex  app-37") {
+		t.Fatal(next.View())
+	}
+	next, cmd = next.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'1'}})
+	if cmd == nil || next.(model).target != m.rows[36].target {
+		t.Fatal("second block must use the displayed labels")
+	}
+}
+
+func TestJumpModes(t *testing.T) {
+	m := model{width: 50, height: 14, folds: map[string]bool{"hidden": true, "dev:1": true}, rows: []pane{
+		{command: "codex", location: "hidden:1.1", target: "%1"},
+		{command: "codex", location: "dev:1.1", target: "%2"},
+		{command: "claude", location: "dev:2.4", target: "%3"},
+	}}
+	key := func(s string) tea.KeyMsg { return tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune(s)} }
+	original := m.View()
+	next, _ := m.Update(key("g"))
+	if !strings.Contains(next.View(), "[1] claude") || strings.Contains(next.View(), "[2]") {
+		t.Fatal(next.View())
+	}
+	next, cmd := next.Update(key("q"))
+	if cmd != nil || !next.(model).jumping || next.(model).target != "" {
+		t.Fatal("unused label must not run its ordinary command")
+	}
+	next, cmd = next.Update(tea.KeyMsg{Type: tea.KeyEsc})
+	if cmd != nil || next.View() != original {
+		t.Fatal("Esc did not restore the list")
+	}
+	next, cmd = m.Update(key("g1"))
+	if cmd == nil || next.(model).target != "%3" {
+		t.Fatal("fast jump targeted a folded group")
+	}
+	next, _ = m.Update(key("/"))
+	next, _ = next.Update(key("g1"))
+	if next.(model).query != "g1" || next.(model).jumping {
+		t.Fatal("jump key intercepted search")
+	}
+	next, _ = m.Update(key("?"))
+	next, _ = next.Update(key("g"))
+	if next.(model).jumping || !next.(model).help {
+		t.Fatal("jump key intercepted help")
+	}
+}
 
 func TestTreeNavigation(t *testing.T) {
 	m := model{width: 45, height: 15, rows: []pane{

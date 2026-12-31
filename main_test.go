@@ -85,11 +85,14 @@ func TestShortcutHelp(t *testing.T) {
 	original := m.View()
 	question := tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'?'}}
 	for _, key := range []tea.KeyMsg{question, {Type: tea.KeyEsc}} {
-		if !strings.HasSuffix(m.View(), "\n ? Help / Esc Back") || strings.Contains(m.View(), "Toggle preview") {
+		if !strings.HasSuffix(m.View(), "\n g Jump / ? Help / Esc Back") || strings.Contains(m.View(), "Toggle preview") {
 			t.Fatal(m.View())
 		}
 		next, _ := m.Update(question)
 		m = next.(model)
+		if !strings.Contains(m.View(), "Jump by label") {
+			t.Fatal(m.View())
+		}
 		if !strings.Contains(m.View(), "Toggle preview") || strings.Contains(m.View(), "Agents") || strings.Contains(m.View(), "snapshot") || strings.Contains(m.View(), "codex") || strings.Count(m.View(), "\n") != m.height-1 {
 			t.Fatal(m.View())
 		}

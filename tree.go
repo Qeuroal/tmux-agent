@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/charmbracelet/x/ansi"
@@ -106,6 +107,27 @@ func (m model) selectedGroup(p pane) string {
 	return m.collapsed(p.branch())
 }
 
+const jumpKeys = "1234567890abcdefghijklmnopqrstuvwxyz"
+
+// Both drawing and input use the same block of expanded panes. Folded rows
+// are navigation anchors, not jump targets.
+func (m model) jumpRows(rows []pane) []int {
+	var targets []int
+	for i, p := range rows {
+		if m.collapsed(p.branch()) != "" {
+			continue
+		}
+		if len(targets) == len(jumpKeys) {
+			if i > m.cursor {
+				break
+			}
+			targets = targets[:0]
+		}
+		targets = append(targets, i)
+	}
+	return targets
+}
+
 const blue = "1;38;2;138;173;244"
 const green = "1;38;2;166;218;149"
 
@@ -125,12 +147,15 @@ func (m model) listLines(rows []pane, width, height int) []string {
 	if m.all {
 		heading = "All panes"
 	}
+	count := len(m.rows)
+	var targets []int
 	if m.searching {
 		heading = "/ " + m.query
-	}
-	count := len(m.rows)
-	if m.searching {
 		count = len(rows)
+	} else if m.jumping {
+		heading = "Jump"
+		targets = m.jumpRows(rows)
+		count = len(targets)
 	}
 	lines[0] = m.style(ansi.Truncate(fmt.Sprintf(" ❋ %s  %d", heading, count), width, "…"), blue)
 	if len(rows) == 0 {
@@ -184,7 +209,14 @@ func (m model) listLines(rows []pane, width, height int) []string {
 		if selected {
 			active = len(body)
 		}
-		body = append(body, m.paneLine(p, prefix, width, selected))
+		index := b.index
+		if n := slices.Index(targets, i); n >= 0 {
+			index = "[" + jumpKeys[n:n+1] + "]"
+			if !selected {
+				index = m.style(index, green)
+			}
+		}
+		body = append(body, m.paneLine(p, prefix+index, width, selected))
 	}
 	start := max(0, active-height+2)
 	copy(lines[1:], body[start:])
@@ -192,7 +224,7 @@ func (m model) listLines(rows []pane, width, height int) []string {
 }
 
 func (m model) paneLine(p pane, prefix string, width int, selected bool) string {
-	name := prefix + p.branch().index + " " + p.command
+	name := prefix + " " + p.command
 	badge := ""
 	if isAgent(p.command) {
 		s := badges[m.statuses[p.id]]

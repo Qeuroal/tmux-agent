@@ -36,6 +36,7 @@ run-shell '~/projects/tmux_agents/agents.tmux'
 | 按键 | 功能 |
 | --- | --- |
 | Prefix e | 打开浮窗 |
+| g 后按标签键 | 直接跳转到对应窗格, 不需要按 Enter. Esc 取消快速跳转 |
 | ? | 打开整页快捷键说明, 用 j/k 滚动, 按 ? 或 Esc 返回原列表 |
 | Prefix [ 或 ] | 上一个或下一个 Agent, 每次跳转都要先按 Prefix |
 | j / k 或上下键 | 在窗格和折叠的分组之间移动 |
@@ -49,6 +50,10 @@ run-shell '~/projects/tmux_agents/agents.tmux'
 | p | 开关右侧文本预览, 关闭时在项目名和状态之间显示 Agent 的窗格标题 |
 | a | 在 Agent 和全部活动 pane 间切换 |
 | r | 重新读取列表 |
+
+按 `g` 后, 展开的窗格会临时显示方括号标签, 顺序为 `[1]` 到 `[9]`、`[0]`、`[a]` 到 `[z]`.
+例如按 `g` 再按 `a` 跳到第 11 个窗格, 单独按 `a` 仍切换列表. 搜索时可正常输入 `g`.
+会话、窗口标题和折叠的分组不占用标签. 超过 36 个窗格时按上下键移动, 标签按光标所在的每组 36 个窗格分配.
 
 默认覆盖 tmux 的复制和粘贴快捷键 `[`、`]`. 跳转按 tmux list-panes -a
 返回的顺序循环. 识别依据是 pane_current_command, 包装成 node 或版本号的进程可能漏识别.
@@ -78,7 +83,7 @@ run-shell '~/projects/tmux_agents/agents.tmux'
 
 以下操作会将当前窗格的完成结果标为已读 (Done → Idle), 其他状态不变.
 
-- 在浮窗内按 Enter 成功跳转到已完成的 Agent.
+- 在浮窗内按 Enter 或使用 `g` 和标签键成功跳转到已完成的 Agent.
 - 在窗格中滚动鼠标滚轮, 或在复制模式下翻页、滚屏、跳到历史顶部或底部, 如 vi 模式的 Ctrl+u、Ctrl+d、g 和 G.
 - 在 Codex 中直接按 `Ctrl+o` 复制最近的回复, 不需要按 Prefix 或进入 tmux 复制模式.
 - 在 tmux 中复制选区, 包括鼠标拖选、双击选词、三击选行, 以及复制模式下绑定到复制选区的按键, 如 y、Y 和 Enter.
