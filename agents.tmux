@@ -64,19 +64,33 @@ done
 # Keep the existing scroll action and sample only the pane receiving the event.
 # Limit long wheel bursts to one background check per pane per second.
 agent='#{m/r:^(codex|claude)$,#{pane_current_command}}'
+mark_viewed="run-shell -b '$command scroll #{q:pane_current_command}'"
 ready='#{!=:#{@tmux-agents-scroll},#{T:#{l:%s}}}'
 scroll_check="if-shell -F '#{&&:$agent,$ready}'"
 scroll_check+=' { set-option -pF @tmux-agents-scroll "#{T:#{l:%s}}" ;'
-scroll_check+=" run-shell -b '$command scroll #{q:pane_current_command}' }"
+scroll_check+=" $mark_viewed }"
 
-scroll_bindings() {
-  local line table key action down=false
+# In vi mode a single character has a selection start but selection_present is 0.
+selected='#{||:#{selection_present},#{&&:#{==:#{mode-keys},vi},#{!=:#{selection_start_x},}}}'
+# Match the final selection copy, including the last command in a mouse if-shell branch.
+copy_pattern='(^|; )(send-keys -R?X copy-(selection|pipe)(-and-cancel|-no-clear)?( "[^"]*"| [^ ;"{}]+)?)( })?$'
+
+view_bindings() {
+  local line table key action copy check down=false
   while IFS= read -r line; do
     read -r table key action <<< "${line#*-T }"
     case "$table:$key" in
       root:WheelDownPane) down=true ;;
       root:WheelUpPane|copy-mode*:WheelUpPane|copy-mode*:WheelDownPane) ;;
-      copy-mode:*|copy-mode-vi:*)
+      copy-mode:*|copy-mode-vi:*|root:DoubleClick1Pane|root:TripleClick1Pane)
+        if [[ $action =~ $copy_pattern ]]; then
+          # Check after select-word/line but before copying clears the selection.
+          # Always keep the original copy action, even without a selection.
+          copy=${BASH_REMATCH[2]}
+          check="if-shell -F '#{&&:$agent,$selected}' { $copy ; $mark_viewed } { $copy }"
+          printf '%s%s%s\n' "${line%"$copy"*}" "$check" "${line##*"$copy"}"
+          continue
+        fi
         case "$action" in
           'send-keys -X history-top'|'send-keys -X history-bottom') ;;
           'send-keys -X '*page-up|'send-keys -X '*page-down|'send-keys -X scroll-up'|'send-keys -X scroll-down') ;;
@@ -92,4 +106,4 @@ scroll_bindings() {
     printf 'bind-key -T root WheelDownPane send-keys -M \\; %s\n' "$scroll_check"
   fi
 }
-tmux list-keys | scroll_bindings | tmux source-file -
+tmux list-keys | view_bindings | tmux source-file -
